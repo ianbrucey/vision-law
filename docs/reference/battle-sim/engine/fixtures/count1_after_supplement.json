@@ -1,0 +1,130 @@
+{
+  "case": "Bruce v. SnatchMasters LLC, No. 24-A-09290-6 (Superior Court, Gwinnett County, GA)",
+  "claims": [
+    {
+      "elements": [
+        {
+          "assessments": [
+            {
+              "assessor": "agent",
+              "call": "satisfied",
+              "credence": 0.95,
+              "why": "Retail installment contract in the produced record names plaintiff as buyer."
+            }
+          ],
+          "burden_holder": "proponent",
+          "id": "I-1",
+          "name": "Plaintiff's ownership / possessory interest in the vehicle",
+          "threshold": 0.5
+        },
+        {
+          "assessments": [
+            {
+              "assessor": "agent",
+              "call": "satisfied",
+              "credence": 1.0,
+              "why": "RFA 14 admits the repossession (3-5 a.m., Oct 15 2024); condition report + paid invoices corroborate."
+            }
+          ],
+          "burden_holder": "proponent",
+          "id": "I-2",
+          "name": "Defendant took possession of the vehicle",
+          "threshold": 0.5
+        },
+        {
+          "assessments": [
+            {
+              "assessor": "agent",
+              "call": "not_satisfied",
+              "credence": 0.8,
+              "why": "Supplemented ledger + executed assignment establish default and authority on their face."
+            }
+          ],
+          "burden_holder": "opponent",
+          "gap_refs": [
+            "gap: no default evidence produced (Rog 3, Rog 22)",
+            "gap: Westlake communications never produced (Rog 2, RFP 2)"
+          ],
+          "id": "I-3",
+          "name": "The taking was unauthorized (no valid interest, actual default, and authority chain)",
+          "or_group": "wrongfulness",
+          "threshold": 0.5,
+          "why_unjudged": "Justification is the defendant's to establish (Fulton v. Anchor Savings). They produced an order showing 'Amount Past Due: 0' and a contract with a blank assignment page \u2014 no Layer 1 reader can call this satisfied or failed on proof. It is UNPROVED, which is a different thing, and the burden rule prices it."
+        },
+        {
+          "assessments": [
+            {
+              "assessor": "agent",
+              "call": "satisfied",
+              "credence": 0.45,
+              "why": "3-5 a.m. taking from a residential driveway (RFA 14) is the only manner fact in the record."
+            },
+            {
+              "assessor": "adversary_agent",
+              "call": "not_satisfied",
+              "credence": 0.65,
+              "why": "Johnson v. First Union, 255 Ga. App. 819: peaceful entry at any hour is permitted; no protest, confrontation, or forced entry is in the record (Hopkins/Hart distinguishable)."
+            }
+          ],
+          "burden_holder": "proponent",
+          "id": "I-4",
+          "name": "The taking breached the peace",
+          "or_group": "wrongfulness",
+          "threshold": 0.5
+        },
+        {
+          "assessments": [
+            {
+              "assessor": "agent",
+              "call": "satisfied",
+              "credence": 0.9,
+              "why": "RFA 10 and RFA 16 admit no written disposition notice was given before or after any sale or transfer."
+            }
+          ],
+          "burden_holder": "proponent",
+          "id": "I-5",
+          "name": "No lawful disposition process (no notice of disposition, ever)",
+          "threshold": 0.5
+        },
+        {
+          "assessments": [
+            {
+              "assessor": "agent",
+              "call": "satisfied",
+              "credence": 0.75,
+              "why": "Rental documented at $1,948.47 (Flexcar/Discover); replacement vehicle purchased ($500 down, $620.19/mo)."
+            },
+            {
+              "assessor": "adversary_agent",
+              "call": "not_satisfied",
+              "credence": 0.4,
+              "why": "FMV figure ($13,309) is the top of the KBB range; complaint pleads rental 'over $2,000' against $1,948.47 documented."
+            }
+          ],
+          "burden_holder": "proponent",
+          "id": "I-6",
+          "name": "Causation and loss",
+          "threshold": 0.5
+        }
+      ],
+      "kind": "claim",
+      "name": "Count I \u2014 Wrongful Repossession",
+      "remedy_model": {
+        "components": [
+          {
+            "amount": 1948.47,
+            "credence": 0.95,
+            "label": "Loss of use \u2014 rental (documented)"
+          },
+          {
+            "amount": 13309.0,
+            "credence": 0.45,
+            "label": "Vehicle FMV (KBB top of range, contested)"
+          }
+        ],
+        "note": "Statutory floor under O.C.G.A. 11-9-625(c)(2) not yet computable \u2014 the retail contract's finance figures have not been extracted. The engine reports what the record prices today."
+      }
+    }
+  ],
+  "note": "HYPOTHETICAL Run B: Douglas supplements with the Westlake assignment and a payment ledger showing a real default. A Layer 1 reader judges I-3 not satisfied on proof. Nothing else changes; the engine is untouched."
+}
