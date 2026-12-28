@@ -195,6 +195,33 @@ class AppHomeTest extends TestCase
         $this->get(route('app.home'))->assertRedirect('/login');
     }
 
+    /** Walkthrough item 2 (2026-11-29): sign out is an exit icon. */
+    public function test_sign_out_is_an_exit_icon_with_screen_reader_label(): void
+    {
+        $admin = $this->loader->user('user-home-admin');
+
+        // Dashboard chrome (/home): the sidebar and the More panel each
+        // carry one sign-out form. The visible text is gone; the exit
+        // icon, the screen-reader label, and the tooltip remain.
+        $home = (string) $this->actingAs($admin)
+            ->get(route('app.home'))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(2, substr_count($home, '<span class="sr-only">Sign out</span>'), 'home: expected one screen-reader sign-out label per form');
+        $this->assertStringNotContainsString('>Sign out</button>', $home, 'home: sign-out text button still rendered');
+        $this->assertStringContainsString('title="Sign out"', $home, 'home: sign-out tooltip missing');
+        $this->assertStringContainsString('M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', $home, 'home: exit icon missing from sign-out');
+
+        // App chrome (templates index): the user menu carries the same
+        // icon form in both its bar and drawer contexts.
+        $templates = (string) $this->actingAs($admin)
+            ->get(route('templates.index'))
+            ->assertOk()
+            ->getContent();
+        $this->assertSame(2, substr_count($templates, '<span class="sr-only">Sign out</span>'), 'templates: expected one screen-reader sign-out label per user-menu context');
+        $this->assertStringNotContainsString('>Sign out</button>', $templates, 'templates: sign-out text button still rendered');
+    }
+
     /** C-07: the public landing header reflects auth state. */
     public function test_landing_header_reflects_auth_state(): void
     {

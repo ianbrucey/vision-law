@@ -6,6 +6,11 @@
 // component registration (Alpine has already started by the time a
 // body-loaded script runs, and alpine:init has fired).
 //
+// Spec 015 (2026-11-22): the thread renders the persisted front-desk
+// conversation on load, in both modes; with no messages the greeting
+// and the empty-state hint stay, and no hard-coded exchange renders
+// as history.
+//
 // Chat slice (2026-11-05): the desk discovers its mode from
 // GET /front-desk/status — an internal signal only; nothing about the
 // wiring is ever rendered (Ian's standing rule: product copy only, no
@@ -18,6 +23,11 @@
 // assistant turn itself carries one plain product line
 // (UNAVAILABLE below); internal error detail never reaches the page,
 // and the UI never fakes a reply.
+//
+// Walkthrough item 1 (2026-11-29): while a reply is in flight the
+// empty agent bubble shows three pulsing dots plus "Ross is
+// thinking…", Send is disabled, and the composer carries a Stop
+// button wired to the same abort.
 
 (() => {
     'use strict';
@@ -42,9 +52,11 @@
         const form = root.querySelector('[data-fd-form]');
         const input = root.querySelector('[data-fd-input]');
         const file = root.querySelector('[data-fd-file]');
+        const sendBtn = root.querySelector('[data-fd-send]');
+        const stopBtn = root.querySelector('[data-fd-stop]');
 
         // The one failure line a user ever sees from this panel.
-        const UNAVAILABLE = 'Ross isn’t available right now — please try again later.';
+        const UNAVAILABLE = "Ross isn't available right now, please try again later.";
 
         // Live-mode state. mode starts 'sample' (internal status value)
         // and only flips when /front-desk/status confirms live.
@@ -67,6 +79,7 @@
             if (!thread) {
                 return;
             }
+            clearEmptyState(thread);
             const div = document.createElement('div');
             div.className = 'ga-msg ga-user';
             div.innerHTML = escapeHtml(text).replace(/\n/g, '<br>');
@@ -87,6 +100,25 @@
             const body = document.createElement('span');
             div.appendChild(who);
             div.appendChild(body);
+            // Walkthrough item 1: while the reply is in flight the empty
+            // bubble shows three pulsing dots plus "Ross is thinking…".
+            // The first streamed token replaces this whole indicator
+            // (textContent assignment in sendLive), as does the
+            // UNAVAILABLE line; the dots are decorative, the text is
+            // announced as a live status.
+            const thinking = document.createElement('span');
+            thinking.className = 'ga-fd-thinking';
+            thinking.setAttribute('role', 'status');
+            const dots = document.createElement('span');
+            dots.className = 'ga-fd-dots';
+            dots.setAttribute('aria-hidden', 'true');
+            for (let i = 0; i < 3; i++) {
+                dots.appendChild(document.createElement('i'));
+            }
+            const thinkingText = document.createElement('span');
+            thinkingText.textContent = 'Ross is thinking…';
+            thinking.append(dots, thinkingText);
+            body.appendChild(thinking);
             thread.appendChild(div);
             scrollThread(thread);
             return body;
@@ -104,6 +136,55 @@
             scrollThread(thread);
         };
 
+        // The empty state is the greeting plus the hint. It goes away
+        // the moment a real message exists (Spec 015).
+        const clearEmptyState = (thread) => {
+            thread?.querySelector('[data-fd-greeting]')?.remove();
+            thread?.querySelector('[data-fd-empty]')?.remove();
+        };
+
+        const renderMessage = (msg) => {
+            const role = msg?.role;
+            if (role === 'system') {
+                const div = document.createElement('div');
+                div.className = 'ga-sysmsg';
+                div.textContent = msg.content || '';
+                return div;
+            }
+            const div = document.createElement('div');
+            if (role === 'user') {
+                div.className = 'ga-msg ga-user';
+                div.innerHTML = escapeHtml(msg.content || '').replace(/\n/g, '<br>');
+                return div;
+            }
+            div.className = 'ga-msg ga-agent';
+            const who = document.createElement('div');
+            who.className = 'ga-who';
+            who.textContent = 'Agent · Front desk';
+            const body = document.createElement('span');
+            body.innerHTML = escapeHtml(msg.content || '').replace(/\n/g, '<br>');
+            div.appendChild(who);
+            div.appendChild(body);
+            return div;
+        };
+
+        // Render the persisted conversation into the desk thread, in
+        // sequence, ahead of the route card. With no messages, the
+        // greeting and the hint stay as the empty state.
+        const renderThread = (messages) => {
+            const thread = desk?.querySelector('[data-fd-thread]');
+            if (!thread || !Array.isArray(messages) || messages.length === 0) {
+                return;
+            }
+            clearEmptyState(thread);
+            const frag = document.createDocumentFragment();
+            for (const msg of messages) {
+                frag.appendChild(renderMessage(msg));
+            }
+            thread.prepend(frag);
+            scrollThread(thread);
+        };
+
         // --- mode discovery: internal status only, never rendered ---
         const discoverMode = async () => {
             try {
@@ -116,20 +197,37 @@
                 const status = await res.json();
                 if (status.mode === 'live') {
                     mode = 'live';
-                    try {
-                        const conv = await fetch('/front-desk/conversation', {
-                            headers: { Accept: 'application/json' },
-                        });
-                        if (conv.ok) {
-                            const data = await conv.json();
-                            conversationId = data.conversation?.id || null;
-                        }
-                    } catch {
-                        // Conversation id is a resume nicety; sends work without it.
+                }
+                // The persisted thread renders in both modes: the
+                // conversation is the user's own record, not a live
+                // agent feature (Spec 015). A failed load leaves the
+                // greeting and the empty state in place.
+                try {
+                    const conv = await fetch('/front-desk/conversation', {
+                        headers: { Accept: 'application/json' },
+                    });
+                    if (conv.ok) {
+                        const data = await conv.json();
+                        conversationId = data.conversation?.id || null;
+                        renderThread(data.messages || []);
                     }
+                } catch {
+                    // The thread stays on its empty state; sends work without it.
                 }
             } catch {
                 // Status unreachable: stay in local-only mode.
+            }
+        };
+
+        // Walkthrough item 1: while a reply is in flight Send is
+        // disabled and the Stop button shows; both reset when the turn
+        // ends, whatever ended it.
+        const setInFlight = (active) => {
+            if (sendBtn) {
+                sendBtn.disabled = active;
+            }
+            if (stopBtn) {
+                stopBtn.hidden = !active;
             }
         };
 
@@ -139,6 +237,7 @@
             const body = appendAgent();
             let streamed = '';
             inFlight = new AbortController();
+            setInFlight(true);
             try {
                 const res = await fetch('/front-desk/messages', {
                     method: 'POST',
@@ -196,17 +295,29 @@
                         }
                     }
                 }
-                if (body && streamed === '' && body.textContent === '') {
+                // The bubble still holds the thinking indicator when
+                // nothing streamed, so the check is on the stream, not
+                // on the bubble's text.
+                if (body && streamed === '') {
                     body.textContent = UNAVAILABLE;
                 }
             } catch (err) {
                 if (err && err.name === 'AbortError') {
+                    // A stopped turn leaves no reply: drop the empty
+                    // bubble (it still shows the thinking indicator)
+                    // and keep only the "Stopped." note. A partially
+                    // streamed reply stays as the record of what
+                    // arrived.
+                    if (body && streamed === '') {
+                        body.closest('.ga-msg')?.remove();
+                    }
                     appendSys('Stopped.');
                 } else if (body) {
                     body.textContent = UNAVAILABLE;
                 }
             } finally {
                 inFlight = null;
+                setInFlight(false);
             }
         };
 
@@ -223,8 +334,12 @@
                 }).catch(() => {});
             }
         };
-        // Exposed for a future stop button.
+        // Walkthrough item 1: the Stop button in the composer strip ends
+        // the in-flight turn. Kept exposed for callers that already use it.
         root.__fdStop = stopLive;
+        if (stopBtn) {
+            stopBtn.addEventListener('click', stopLive);
+        }
 
         // --- desk ↔ session handoff (in place; no navigation) ---
         const openBtn = root.querySelector('[data-fd-open]');
@@ -297,6 +412,11 @@
                 event.preventDefault();
                 const text = input.value.trim();
                 if (text === '') {
+                    return;
+                }
+                // A reply is already in flight: Send is disabled, and
+                // Enter must not queue a second turn behind it.
+                if (inFlight) {
                     return;
                 }
                 input.value = '';

@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard chat grid, Ocean Deep</title>
+<style>
+  /* Ocean Deep tokens, transcribed verbatim from tokens.md. No raw hex
+     appears anywhere outside these token definitions. */
+  :root {
+    --radius: 14px;
+    --sidebar-w: 272px;
+    --agent-w: 352px;
+    --bottom-h: 168px;
+    --ease: cubic-bezier(.32,.72,0,1);
+    --dur: .45s;
+    --radius-sm: 8px;
+    --dur-1: .18s;
+    --dur-2: .45s;
+    --dur-3: .65s;
+    --reading-lh: 1.6;
+  }
+  [data-theme="ocean"] {
+    --bg: #04141c;
+    --bg-deep: #02090e;
+    --wash: #0a2e44;
+    --glass: rgba(210,240,255,.045);
+    --glass-2: rgba(210,240,255,.075);
+    --glass-3: rgba(210,240,255,.03);
+    --line: rgba(180,225,245,.11);
+    --line-strong: rgba(180,225,245,.18);
+    --txt: #e6f2f7;
+    --mut: #8fb0bf;
+    --mut-2: #6a8a99;
+    --acc: #2ec4d6;
+    --acc-2: #2a7fff;
+    --acc-soft: rgba(46,196,214,.13);
+    --acc-line: rgba(46,196,214,.45);
+    --warn: #e8a13a;
+    --warn-soft: rgba(232,161,58,.10);
+    --warn-line: rgba(232,161,58,.55);
+    --ok: #2ed184;
+    --ok-soft: rgba(46,209,132,.12);
+    --bad: #fb7185;
+    --bad-soft: rgba(251,113,133,.12);
+    --cyan: #4fd1e8;
+    --cyan-soft: rgba(79,209,232,.12);
+    --shadow: 0 18px 50px rgba(0,0,0,.5);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--txt);
+    font: 15px/var(--reading-lh) system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  a { color: var(--acc); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .shell { max-width: 1120px; margin: 0 auto; padding: 20px 20px 64px; }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 2px 18px;
+  }
+  .brand { font-size: 20px; font-weight: 700; letter-spacing: .01em; }
+  .brand span { color: var(--acc); }
+  .userchip {
+    background: var(--glass-2); border: 1px solid var(--line);
+    border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--mut);
+  }
+  .userchip b { color: var(--txt); font-weight: 600; }
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 388px;
+    gap: 16px;
+    align-items: start;
+  }
+  /* Chat is first in the document order, placed in column 2 by the grid. */
+  .chat { grid-column: 2; grid-row: 1; }
+  .content { grid-column: 1; grid-row: 1; display: grid; gap: 16px; }
+  .panel {
+    background: var(--glass);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+  }
+  .panel h2 {
+    margin: 0; font-size: 13px; font-weight: 700;
+    letter-spacing: .08em; text-transform: uppercase; color: var(--mut);
+  }
+  .panel .head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px; border-bottom: 1px solid var(--line);
+  }
+  .panel .body { padding: 16px; }
+  .pill {
+    font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px;
+    background: var(--ok-soft); color: var(--ok);
+    border: 1px solid var(--line);
+  }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  /* Chat panel */
+  .chatpanel { position: sticky; top: 16px; display: flex; flex-direction: column; }
+  .thread { display: grid; gap: 10px; padding: 16px; overflow: hidden; }
+  .msg {
+    max-width: 92%; padding: 10px 12px; border-radius: var(--radius-sm);
+    line-height: 1.5; font-size: 14px;
+  }
+  .msg.agent { background: var(--glass-2); border: 1px solid var(--line); justify-self: start; }
+  .msg.user { background: var(--acc-soft); border: 1px solid var(--acc-line); justify-self: end; }
+  .msg .who { display: block; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--mut-2); margin-bottom: 3px; }
+  .msg.user .who { color: var(--acc); }
+  .routecard {
+    margin: 0 16px 12px; padding: 12px 14px;
+    background: var(--glass-3); border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+  }
+  .routecard .rc-title { font-weight: 700; font-size: 14px; }
+  .routecard .rc-sub { color: var(--mut); font-size: 13px; margin-top: 2px; }
+  .routecard .rc-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-height: 44px; padding: 8px 14px; border-radius: var(--radius-sm);
+    border: 1px solid var(--line-strong); background: var(--glass-2);
+    color: var(--txt); font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn.primary { background: var(--acc); border-color: var(--acc); color: #032630; }
+  .composer {
+    display: flex; gap: 8px; padding: 12px 14px;
+    border-top: 1px solid var(--line); align-items: center;
+  }
+  .composer input {
+    flex: 1; min-height: 44px; padding: 8px 12px;
+    background: var(--glass-3); border: 1px solid var(--line);
+    border-radius: var(--radius-sm); color: var(--txt); font-size: 14px;
+  }
+  .composer input::placeholder { color: var(--mut-2); }
+  /* Content panels */
+  .daystrip { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+  .daychip {
+    flex: 0 0 auto; padding: 10px 14px; border-radius: var(--radius-sm);
+    background: var(--glass-2); border: 1px solid var(--line);
+    font-size: 13px; color: var(--mut);
+  }
+  .daychip b { color: var(--txt); font-size: 16px; display: block; }
+  .daychip.warn { border-color: var(--warn-line); background: var(--warn-soft); }
+  .daychip.warn b { color: var(--warn); }
+  .deadline { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .deadline:last-child { border-bottom: 0; }
+  .deadline .d-matter { color: var(--mut); font-size: 12px; }
+  .badge { font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .badge.overdue { background: var(--bad-soft); color: var(--bad); }
+  .badge.today { background: var(--warn-soft); color: var(--warn); }
+  .badge.soon { background: var(--cyan-soft); color: var(--cyan); }
+  .matter { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .matter:last-child { border-bottom: 0; }
+  .matter .m-num { color: var(--mut); font-size: 12px; }
+  .activity { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .activity:last-child { border-bottom: 0; }
+  .activity .a-time { color: var(--mut-2); font-size: 12px; }
+  .secrow { display: flex; justify-content: space-between; padding: 8px 0; font-size: 14px; }
+  .secrow + .secrow { border-top: 1px solid var(--line); }
+  .caption { color: var(--mut-2); font-size: 12px; margin-top: 18px; text-align: center; }
+  @media (max-width: 820px) {
+    .grid { display: block; }
+    .chat { position: static; margin-bottom: 16px; }
+    .content { display: grid; gap: 16px; }
+    .shell { padding: 12px 12px 48px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body data-theme="ocean">
+<div class="shell">
+  <div class="topbar">
+    <div class="brand">Vision <span>Law</span></div>
+    <div class="userchip">Signed in as <b>Sample User</b></div>
+  </div>
+
+  <div class="grid">
+    <!-- Chat grid first in the document order. Placed in column 2 by the grid. -->
+    <section class="panel chatpanel chat" data-dash-panel="chat" aria-label="Agent chat">
+      <div class="head">
+        <h2>Ross, your agent</h2>
+        <span class="pill">Agent</span>
+      </div>
+      <div class="thread" data-fd-thread>
+        <div class="msg agent" data-fd-greeting>
+          <span class="who">Ross</span>
+          Morning. Ask me about any matter, your calendar, or what is waiting on you. Or just tell me what is on your mind.
+        </div>
+        <div class="msg user">
+          <span class="who">You</span>
+          What do I have going on today?
+        </div>
+        <div class="msg agent">
+          <span class="who">Ross</span>
+          Two things are due and one reminder is still unacknowledged. The engagement letter for Harborview Lease Renewal is overdue, and the renewal notice for the same matter is due today.
+          <a href="/matters/workspace">Open Harborview Lease Renewal</a> to see both.
+        </div>
+      </div>
+      <div class="routecard">
+        <div class="rc-title">Harborview Lease Renewal</div>
+        <div class="rc-sub">VL-2026-014, active, transactional</div>
+        <div class="rc-actions">
+          <button class="btn primary" type="button">Open in workspace</button>
+          <a class="btn" href="/matters/workspace">Open the full workspace</a>
+        </div>
+      </div>
+      <div class="composer">
+        <input type="text" placeholder="Ask Ross anything." aria-label="Ask Ross anything">
+        <button class="btn primary" type="button">Send</button>
+      </div>
+    </section>
+
+    <div class="content">
+      <section class="panel">
+        <div class="head"><h2>Today, Friday, Nov 21</h2><span class="pill warn">1 overdue</span></div>
+        <div class="body">
+          <div class="daystrip">
+            <div class="daychip warn"><b>1</b>Overdue</div>
+            <div class="daychip"><b>1</b>Due today</div>
+            <div class="daychip"><b>1</b>Reminder unacknowledged</div>
+            <div class="daychip"><b>1</b>Due this week</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="head"><h2>Deadlines</h2></div>
+        <div class="body">
+          <div class="deadline">
+            <div><div>Return signed engagement letter</div><div class="d-matter">Harborview Lease Renewal, VL-2026-014, Nov 20</div></div>
+            <span class="badge overdue">Overdue</span>
+          </div>
+          <div class="deadline">
+            <div><div>File renewal notice with the county</div><div class="d-matter">Harborview Lease Renewal, VL-2026-014, Nov 21</div></div>
+            <span class="badge today">Due today</span>
+          </div>
+          <div class="deadline">
+            <div><div>Client call to confirm lease terms</div><div class="d-matter">Marshfield Employment Review, VL-2026-009, Nov 27</div></div>
+            <span class="badge soon">Due Nov 27</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="head"><h2>My matters</h2><a href="/matters">All matters</a></div>
+        <div class="body">
+          <div class="matter">
+            <div><div><a href="/matters/workspace">Harborview Lease Renewal</a></div><div class="m-num">VL-2026-014, active</div></div>
+            <span class="badge today">1 due today</span>
+          </div>
+          <div class="matter">
+            <div><div><a href="/matters/workspace">Marshfield Employment Review</a></div><div class="m-num">VL-2026-009, active</div></div>
+            <span class="badge soon">1 due Nov 27</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="head"><h2>Recent activity</h2></div>
+        <div class="body">
+          <div class="activity">H. Attorney commented on Harborview Lease Renewal <span class="a-time">9:12 AM</span></div>
+          <div class="activity">H. Admin uploaded the renewal notice <span class="a-time">Yesterday</span></div>
+          <div class="activity">H. Attorney created Marshfield Employment Review <span class="a-time">Nov 19</span></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="head"><h2>Security status</h2><a href="/two-factor/settings">Security settings</a></div>
+        <div class="body">
+          <div class="secrow"><span>Two-factor authentication</span><b>On</b></div>
+          <div class="secrow"><span>Passkeys</span><b>1 registered</b></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <p class="caption">Dashboard chat grid, Ocean Deep. The chat is first in reading order and the primary surface; the rest of the dashboard follows below it.</p>
+</div>
+</body>
+</html>

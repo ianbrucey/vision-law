@@ -4,11 +4,14 @@
 
     The Glass/Aurora dashboard in layouts/dashboard: a today strip and
     the deadlines module, real matter cards with a working filter, the
-    recent-activity and security modules — all assembled by
-    HomeController from existing data (010 C-03/C-09 scoping unchanged) —
-    and the front-desk chat panel as the grid's right-most column. The
-    chat is wired live (Spec 012 chat slice, 2026-11-05) and renders
-    product copy only — no preview/sample/wiring commentary.
+    recent-activity and security modules, all assembled by
+    HomeController from existing data (010 C-03/C-09 scoping unchanged),
+    and the front-desk chat panel as the grid's primary surface. The
+    chat is first in the document order (Spec 015 chat grid) and the
+    desktop visual order stays browse left, chat right, by explicit
+    grid placement. The chat is wired live (Spec 012 chat slice,
+    2026-11-05) and renders product copy only, no preview, sample,
+    or wiring commentary.
 
     When the user's organization has no matters at all, the dashboard is
     replaced by the guided empty state (010 C-04) — no placeholder
@@ -74,6 +77,16 @@
         </div>
     @else
         <div class="ga-dash-grid" data-ga-dash-grid>
+            {{-- Chat grid first in the document order (Spec 015): the agent
+                 is the primary surface. Explicit grid placement in
+                 workspace.css keeps the desktop visual order browse left,
+                 chat right. --}}
+            <section class="ga-dash-chat" data-dash-panel="chat" aria-label="Front desk — agent chat">
+                @include('home._frontdesk', ['routeMatter' => $matters->first()])
+            </section>
+
+            <div class="ga-dash-drag" data-dash-drag title="Drag to resize the chat panel" aria-hidden="true"></div>
+
             <div class="ga-dash-content">
                 <section data-dash-panel="today">
                     @if ($deadlines !== null)
@@ -184,12 +197,6 @@
                     <p class="ga-dash-footnote">Cards are the browse path; the front desk is the ask path. Both land in the same matter workspace.</p>
                 </section>
             </div>
-
-            <div class="ga-dash-drag" data-dash-drag title="Drag to resize the chat panel" aria-hidden="true"></div>
-
-            <section class="ga-dash-chat" data-dash-panel="chat" aria-label="Front desk — agent chat">
-                @include('home._frontdesk', ['routeMatter' => $matters->first()])
-            </section>
         </div>
     @endif
 </x-layouts.dashboard>

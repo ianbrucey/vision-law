@@ -4,8 +4,9 @@
     flow per design/mockups/front-desk-routing-mockup.html).
 
     A Glass/Aurora surface scoped under .ga. Since the Spec 012 home
-    redesign (2026-11-04) it sits in the dashboard grid's right-most
-    column; the dashboard shell (layouts/dashboard) loads the workspace
+    redesign (2026-11-04) it sits in the dashboard grid as the primary
+    surface, first in the document order (Spec 015 chat grid); the
+    dashboard shell (layouts/dashboard) loads the workspace
     stylesheet and this panel's script, and every style lives in
     resources/css/workspace.css under .ga.
     Doors 2/3 exemption: recorded alongside the workspace exemption in
@@ -16,6 +17,18 @@
     server-side and stream the agent's reply via resources/js/frontdesk.js
     and the /front-desk endpoints; product copy only is ever rendered —
     no preview/sample/wiring commentary (Ian's standing rule, 2026-11-05).
+    The thread renders the persisted front-desk conversation, loaded from
+    GET /front-desk/conversation; when there are no messages it shows the
+    greeting and a plain hint, and no hard-coded exchange renders as
+    history (Spec 015).
+
+    Re-base (Spec 015, 015-D07): the header pills and the route card
+    render from <x-vs.*> (pill, checkpoint) on the 013 token layer; the
+    composer and the thread stay .ga (015-O02). The thinking indicator
+    (three dots + "Ross is thinking…", walkthrough item 1, 2026-11-29)
+    is styled in resources/css/app.css, not workspace.css, because
+    workspace.css is frozen for the Ticket 6 scope; it uses the
+    dashboard's own --ga-* tokens.
     The matter-route card: $routeMatter is the user's first accessible
     matter, assembled by HomeController from the same Matter::accessibleBy
     scope as the rest of this page (read-only; no new query, no grant
@@ -47,47 +60,31 @@
                 <div class="ga-fd-title">Front desk</div>
                 <div class="ga-fd-sub">Agent · all matters — your day, your calendar, any case</div>
             </div>
-            <span class="ga-pill ga-ghost">General chat</span>
+            <x-vs.pill tone="ghost">General chat</x-vs.pill>
+            <x-vs.pill tone="ghost">Vision Law</x-vs.pill>
         </div>
 
         <div class="ga-chat" data-fd-thread>
-            <div class="ga-msg ga-agent">
+            <div class="ga-msg ga-agent" data-fd-greeting>
                 <div class="ga-who">Agent · Front desk</div>
                 Morning. Ask me about any matter, your calendar, or what&rsquo;s waiting on you — or just tell me what&rsquo;s on your mind. Out here I can look across your cases, but I can&rsquo;t open one or change anything.
             </div>
-            <div class="ga-msg ga-user">What do I have going on today?</div>
-            <div class="ga-msg ga-agent">
-                <div class="ga-who">Agent · Front desk</div>
-                Two things on the calendar and one flag. Nothing needs a decision before noon.
-            </div>
-
-            <div class="ga-rollup">
-                <span class="ga-rollup-k">Calendar · today</span>
-                <b>10:00 AM</b> — Call: opposing counsel check-in<br>
-                <b>4:30 PM</b> — Sunset Skate setup (personal)
-            </div>
+            <p class="ga-dash-empty" data-fd-empty>Ask about your day, your calendar, or any matter.</p>
 
             @if ($routeMatter)
-                <div class="ga-rollup ga-amber">
-                    <span class="ga-rollup-k">Needs attention</span>
-                    <b>{{ $routeMatter->title }}</b> — a checkpoint is waiting in its workspace: the gray-zone claim call.
-                </div>
-
-                <div class="ga-routecard" data-fd-routecard>
-                    <div class="ga-routecard-lbl">Likely matter</div>
-                    <div class="ga-routecard-t">{{ $routeMatter->title }}</div>
-                    <div class="ga-routecard-s">{{ $routeMatter->matter_number }} · your most recently updated matter.</div>
-                    <div class="ga-cp-btns">
-                        <button type="button" class="ga-primary" data-fd-open>Open in workspace</button>
-                        <button type="button" data-fd-dismiss>Not this one</button>
-                    </div>
-                </div>
+                <x-vs.checkpoint title="Likely matter" state="awaiting" data-fd-routecard>
+                    <div>{{ $routeMatter->title }}</div>
+                    <div>{{ $routeMatter->matter_number }} · your most recently updated matter.</div>
+                    <x-slot:actions>
+                        <x-vs.button variant="primary" type="button" data-fd-open>Open in workspace</x-vs.button>
+                        <x-vs.button variant="ghost" type="button" data-fd-dismiss>Not this one</x-vs.button>
+                    </x-slot:actions>
+                </x-vs.checkpoint>
             @else
-                <div class="ga-routecard">
-                    <div class="ga-routecard-lbl">Likely matter</div>
-                    <div class="ga-routecard-t">No matters yet</div>
-                    <div class="ga-routecard-s">When a matter matches your conversation, it will appear here with a button to open its workspace.</div>
-                </div>
+                <x-vs.checkpoint title="Likely matter" state="awaiting">
+                    <div>No matters yet</div>
+                    <div>When a matter matches your conversation, it will appear here with a button to open its workspace.</div>
+                </x-vs.checkpoint>
             @endif
         </div>
     </div>
@@ -101,35 +98,11 @@
                     <div class="ga-fd-title">{{ $routeMatter->title }}</div>
                     <div class="ga-fd-sub">{{ $routeMatter->matter_number }} · workspace session</div>
                 </div>
-                <span class="ga-pill ga-ok">In session</span>
-            </div>
-
-            <div class="ga-strip ga-fd-strip">
-                <div class="ga-r1">
-                    <span class="ga-pill">Assessment protocol</span>
-                    <b>Stage 10 of 14</b>
-                </div>
-                <div class="ga-bar"><i style="width: 71%"></i></div>
-                <div class="ga-r2">
-                    <span><b>3</b> claims</span>
-                    <span><b>34</b> facts</span>
-                    <span><b>14</b> docs</span>
-                    <span><b>3</b> open gaps</span>
-                    <span class="ga-pill ga-amber">1 checkpoint waiting</span>
-                </div>
+                <x-vs.pill tone="ok">In session</x-vs.pill>
             </div>
 
             <div class="ga-chat" data-fd-thread>
-                <div class="ga-carried">
-                    <div class="ga-carried-lbl">Brought from front desk · pinned intake note</div>
-                    <em>&ldquo;What do I have going on today?&rdquo;</em> — plus the needs-attention flag on this matter.
-                    <div class="ga-carried-note">Only this crossed over. The rest of the front-desk thread stays at the desk — that is the firewall.</div>
-                </div>
-                <div class="ga-sysmsg">You entered the workspace session · position loaded</div>
-                <div class="ga-msg ga-agent">
-                    <div class="ga-who">Agent · Assessment protocol</div>
-                    I&rsquo;m in the case now — position loaded from the record, current stage is <b>Assessment</b>. Claim 1 computes <b>strong</b>, Claim 2 is <b>viable</b> and hinges on willfulness, and the gray-zone checkpoint is still waiting on your call. The full record — battlefield, evidence, narrative, draft — is one tap below.
-                </div>
+                <div class="ga-sysmsg">You entered the workspace session</div>
                 <a class="ga-fd-openfull" href="{{ route('matters.workspace', $routeMatter) }}">Open the full workspace &rarr;</a>
             </div>
         </div>
@@ -145,7 +118,11 @@
             </label>
             <span class="ga-composer-hint">Enter &crarr; to send</span>
             <button type="button" class="ga-ghostbtn" data-ga-mic title="Voice input" aria-label="Voice input">🎙</button>
-            <button type="submit" class="ga-sendtext" aria-label="Send message">&uarr;</button>
+            <button type="submit" class="ga-sendtext" data-fd-send aria-label="Send message">&uarr;</button>
+            {{-- Walkthrough item 1 (2026-11-29): Stop ends the in-flight
+                 reply (resources/js/frontdesk.js, root.__fdStop). Hidden
+                 until a turn is in flight; the square is the stop glyph. --}}
+            <button type="button" class="ga-ghostbtn ga-fd-stop" data-fd-stop hidden aria-label="Stop reply" title="Stop reply">&#9632;</button>
         </div>
         {{-- Voice mode recording bar (Spec 012): swapped in for the field
              + strip by resources/js/voice.js while recording. --}}

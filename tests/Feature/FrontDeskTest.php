@@ -16,6 +16,10 @@ use Tests\TestCase;
  * (HomeController's accessibleBy scope, read-only) and links the real
  * workspace route. Rendered text is product copy only — no preview,
  * sample, or wiring commentary anywhere on the panel (2026-11-05).
+ *
+ * Spec 015: the thread renders the persisted conversation, or the
+ * greeting plus a plain hint when there is none. No hard-coded sample
+ * exchange, rollup, or carried excerpt renders as history.
  */
 class FrontDeskTest extends TestCase
 {
@@ -44,12 +48,18 @@ class FrontDeskTest extends TestCase
             ->get('/home', $this->htmlHeaders());
 
         $response->assertOk();
-        // The panel and its front-desk thread.
+        // The panel and its front-desk thread: the greeting and the
+        // honest empty state. No hard-coded exchange renders as
+        // history (Spec 015).
         $response->assertSee('Front desk', false);
         $response->assertSee('General chat', false);
-        $response->assertSee('What do I have going on today?', false);
-        $response->assertSee('Calendar · today', false);
-        $response->assertSee('Needs attention', false);
+        $response->assertSee('data-fd-greeting', false);
+        $response->assertSee('Ask about your day, your calendar, or any matter.', false);
+        $response->assertDontSee('What do I have going on today?', false);
+        $response->assertDontSee('Calendar · today', false);
+        $response->assertDontSee('Needs attention', false);
+        $response->assertDontSee('Sunset Skate', false);
+        $response->assertDontSee('gray-zone', false);
         // No dev/meta commentary is rendered (Ian's standing rule).
         $response->assertDontSee('Sample preview', false);
         $response->assertDontSee('UX preview', false);
@@ -66,10 +76,11 @@ class FrontDeskTest extends TestCase
         $response->assertSee(e($expected->title), false);
         $response->assertSee(e($expected->matter_number), false);
         $response->assertSee('data-fd-open', false);
-        // The in-place session state is rendered (hidden) with the carried
-        // excerpt and the real link to the full workspace.
+        // The in-place session state is rendered (hidden) with the real
+        // link to the full workspace. The carried excerpt and the
+        // fabricated position are gone (Spec 015).
         $response->assertSee('In session', false);
-        $response->assertSee('Brought from front desk', false);
+        $response->assertDontSee('Brought from front desk', false);
         $response->assertSee('Open the full workspace', false);
         $response->assertSee('href="'.route('matters.workspace', $expected).'"', false);
         // The panel does not displace the spec 010 dashboard modules.
@@ -106,5 +117,25 @@ class FrontDeskTest extends TestCase
     {
         $this->get('/home', $this->htmlHeaders())
             ->assertRedirect('/login');
+    }
+
+    public function test_composer_carries_stop_button_and_send_hook(): void
+    {
+        $loader = FixtureLoader::loadMatterFixtures();
+        $attorney = $loader->user('user-attorney');
+
+        $response = $this->actingAs($attorney)
+            ->get('/home', $this->htmlHeaders());
+
+        $response->assertOk();
+        // Walkthrough item 1 (2026-11-29): the composer carries a Stop
+        // button, hidden until a turn is in flight, and the Send button
+        // hook the script disables while a reply is in flight. The
+        // thinking indicator itself is built by frontdesk.js at send
+        // time (three dots + "Ross is thinking…"), not server-rendered.
+        $response->assertSee('data-fd-stop', false);
+        $response->assertSee('aria-label="Stop reply"', false);
+        $response->assertSee('title="Stop reply"', false);
+        $response->assertSee('data-fd-send', false);
     }
 }
