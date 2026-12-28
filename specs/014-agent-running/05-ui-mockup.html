@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="ocean">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vision Systems - Home</title>
+<style>
+  /* Tokens verbatim from specs/013-vision-systems-ui-landing/tokens.md (Ocean Deep, default).
+     Structural tokens per 013-D13. This mockup's values are the token authority's values. */
+  :root{
+    --radius:14px; --radius-sm:8px;
+    --ease:cubic-bezier(.32,.72,0,1); --dur:.45s; --dur-1:.18s; --dur-2:.45s; --dur-3:.65s;
+    --reading-lh:1.6;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  }
+  html[data-theme="ocean"]{
+    --bg:#04141c; --bg-deep:#02090e; --wash:#0a2e44;
+    --glass:rgba(210,240,255,.045); --glass-2:rgba(210,240,255,.075); --glass-3:rgba(210,240,255,.03);
+    --line:rgba(180,225,245,.11); --line-strong:rgba(180,225,245,.18);
+    --txt:#e6f2f7; --mut:#8fb0bf; --mut-2:#6a8a99;
+    --acc:#2ec4d6; --acc-2:#2a7fff; --acc-soft:rgba(46,196,214,.13); --acc-line:rgba(46,196,214,.45);
+    --warn:#e8a13a; --warn-soft:rgba(232,161,58,.10); --warn-line:rgba(232,161,58,.55);
+    --ok:#2ed184; --ok-soft:rgba(46,209,132,.12);
+    --bad:#fb7185; --bad-soft:rgba(251,113,133,.12);
+    --cyan:#4fd1e8; --cyan-soft:rgba(79,209,232,.12);
+    --shadow:0 18px 50px rgba(0,0,0,.5); color-scheme:dark;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; font-family:var(--font); color:var(--txt); line-height:var(--reading-lh);
+    background:radial-gradient(1200px 600px at 80% -10%, var(--wash), var(--bg-deep) 60%, var(--bg));
+    min-height:100vh;
+  }
+  .page{max-width:1060px; margin:0 auto; padding:28px 20px 64px}
+  header{display:flex; justify-content:space-between; align-items:baseline; gap:16px; flex-wrap:wrap}
+  .wordmark{font-weight:700; letter-spacing:.02em; font-size:19px}
+  .wordmark span{color:var(--acc)}
+  .who{color:var(--mut); font-size:14px}
+  h1{font-size:30px; line-height:1.25; margin:26px 0 6px}
+  .sub{color:var(--mut); margin:0 0 22px; max-width:640px}
+  .daystrip{display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:0 0 18px}
+  .tile{
+    background:var(--glass); border:1px solid var(--line); border-radius:var(--radius);
+    padding:14px 16px; box-shadow:var(--shadow);
+    animation:rise var(--dur-3) var(--ease) both;
+  }
+  .tile b{display:block; font-size:26px; line-height:1.1}
+  .tile span{color:var(--mut); font-size:13px}
+  .tile.warn b{color:var(--warn)}
+  .tile.acc b{color:var(--acc)}
+  .panel{
+    background:var(--glass); border:1px solid var(--line-strong); border-radius:var(--radius);
+    box-shadow:var(--shadow); overflow:hidden; margin:0 0 18px;
+    animation:rise var(--dur-3) var(--ease) both;
+  }
+  .panel-hd{display:flex; justify-content:space-between; align-items:center; padding:14px 18px; border-bottom:1px solid var(--line)}
+  .panel-hd h2{margin:0; font-size:16px}
+  .pill{font-size:12px; padding:3px 10px; border-radius:999px; border:1px solid var(--acc-line); color:var(--acc); background:var(--acc-soft)}
+  .chat{padding:18px}
+  .msg{max-width:78%; padding:11px 14px; border-radius:var(--radius); margin:0 0 10px; line-height:1.55}
+  .msg.user{margin-left:auto; background:var(--acc-soft); border:1px solid var(--acc-line)}
+  .msg.agent{background:var(--glass-2); border:1px solid var(--line)}
+  .msg.agent p{margin:0 0 8px}
+  .msg.agent p:last-child{margin:0}
+  .msg .who{font-size:12px; color:var(--mut-2); display:block; margin-bottom:4px}
+  .drill{display:inline-block; margin-top:4px; color:var(--acc); text-decoration:none; font-weight:600; border-bottom:1px solid var(--acc-line)}
+  .composer{display:flex; gap:10px; padding:0 18px 18px}
+  .composer input{
+    flex:1; background:var(--glass-2); border:1px solid var(--line-strong); color:var(--txt);
+    border-radius:var(--radius); padding:12px 14px; font:inherit; outline:none;
+  }
+  .composer input:focus{border-color:var(--acc-line)}
+  .composer input::placeholder{color:var(--mut-2)}
+  .send{
+    background:var(--acc); color:#032630; border:0; border-radius:var(--radius);
+    padding:0 20px; font:inherit; font-weight:700; cursor:pointer;
+    transition:filter var(--dur-1) var(--ease);
+  }
+  .send:hover{filter:brightness(1.1)}
+  .cols{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .card{background:var(--glass); border:1px solid var(--line); border-radius:var(--radius); padding:16px 18px}
+  .card h3{margin:0 0 10px; font-size:15px}
+  .row{display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid var(--line); font-size:14px}
+  .row:first-of-type{border-top:0}
+  .row small{color:var(--mut)}
+  .status{font-size:12px; padding:2px 9px; border-radius:999px; background:var(--ok-soft); color:var(--ok); border:1px solid transparent; white-space:nowrap}
+  .status.risk{background:var(--warn-soft); color:var(--warn)}
+  @keyframes rise{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none !important; transition:none !important}
+  }
+  @media (max-width: 640px){
+    .daystrip{grid-template-columns:1fr}
+    .cols{grid-template-columns:1fr}
+    .msg{max-width:94%}
+    h1{font-size:24px}
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="wordmark">Vision <span>Systems</span></div>
+    <div class="who">Signed in as Sample User</div>
+  </header>
+
+  <h1>Good morning.</h1>
+  <p class="sub">Saturday, November 21. Here is your day, and Ross is ready when you are.</p>
+
+  <section class="daystrip" aria-label="Today">
+    <div class="tile warn"><b>1</b><span>overdue</span></div>
+    <div class="tile acc"><b>1</b><span>due today</span></div>
+    <div class="tile"><b>1</b><span>reminder waiting</span></div>
+  </section>
+
+  <section class="panel" aria-label="Agent">
+    <div class="panel-hd">
+      <h2>Ross - front desk</h2>
+      <span class="pill">Live</span>
+    </div>
+    <div class="chat">
+      <div class="msg user">What is on my plate today?</div>
+      <div class="msg agent">
+        <span class="who">Ross</span>
+        <p>Three things. The engagement letter for Harborview Lease Renewal is overdue, it was due yesterday. The renewal notice for the same matter is due today at 2:00 p.m. And one reminder is still waiting for you: the engagement letter is unsigned.</p>
+        <p>The client call for Marshfield Employment Review is next, Friday at 10:00 a.m.</p>
+        <a class="drill" href="#">Open Harborview Lease Renewal</a>
+      </div>
+    </div>
+    <div class="composer">
+      <input type="text" placeholder="Ask Ross about your day, your calendar, or your documents" aria-label="Message Ross">
+      <button class="send" type="button">Send</button>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section class="card" aria-label="Matters">
+      <h3>Your matters</h3>
+      <div class="row"><span>Harborview Lease Renewal <small>VL-2026-014</small></span><span class="status risk">Attention</span></div>
+      <div class="row"><span>Marshfield Employment Review <small>VL-2026-009</small></span><span class="status">Active</span></div>
+    </section>
+    <section class="card" aria-label="Recent activity">
+      <h3>Recent activity</h3>
+      <div class="row"><span>Engagement letter uploaded</span><small>Yesterday</small></div>
+      <div class="row"><span>Policy handbook filed</span><small>Nov 18</small></div>
+    </section>
+  </div>
+</div>
+</body>
+</html>

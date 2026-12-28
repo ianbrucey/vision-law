@@ -121,6 +121,16 @@ class Handler(BaseHTTPRequestHandler):
                 except StopAsyncIteration:
                     break
                 if self._write_line(event):
+                    # Client went away (stop/abort): close the runner's
+                    # async generator now, while the loop is still open,
+                    # so the runner stops (no orphan SDK subprocess or
+                    # run task). Without this the generator is only
+                    # finalized after loop.close(), when its awaited
+                    # cleanup can no longer run (Spec 014, A-08).
+                    try:
+                        loop.run_until_complete(agen.aclose())
+                    except Exception:
+                        pass
                     return  # client went away (stop/abort)
             try:
                 self.wfile.write(b"0\r\n\r\n")
