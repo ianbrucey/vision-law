@@ -16,14 +16,16 @@ Implementations:
     is not installed or no provider key is configured, the runner
     yields a clean, labeled "agent not configured" error event — the
     service still boots and serves health.
-  GoogleAdkRunner — STUB. Same interface; raises/yields a clear
-    not-implemented error. Writing this class against the interface is
-    the entire future ADK swap; Laravel never changes.
+  GoogleAdkRunner, ADK on Gemini, same interface. Model is env only
+    (ADK_MODEL, default gemini-2.5-flash); the key lives in the
+    service env as GOOGLE_API_KEY. Writing this class against the
+    interface is the entire ADK swap; Laravel never changes.
 """
 
 from __future__ import annotations
 
 import asyncio
+import os
 from abc import ABC, abstractmethod
 from typing import Any, AsyncIterator
 
@@ -46,11 +48,42 @@ deadlines, or case facts that did not come from a tool result or the
 user. Keep answers short and concrete."""
 
 
+# Grounding rules for the ADK runner (Ross design law, traceability).
+# No retrieval is wired in this slice, so the instruction states that
+# plainly: the agent must say when it does not have a fact, note it as
+# a gap, and never invent a source, a citation, or a number.
+ADK_INSTRUCTION = FRONT_DESK_SYSTEM_PROMPT + """
+
+No document retrieval is connected in this slice. The only tool you
+have is list_my_matters. No case documents, files, or databases are
+available to you beyond that tool. If the user asks about a document,
+a case fact, a deadline, or a matter detail that did not come from a
+tool result or from the user in this conversation, say plainly that
+you do not have that information and note it as a gap. Never invent
+a source, a citation, a document, a date, or a number. Never claim
+you retrieved something you did not retrieve. When you are unsure,
+say so in plain words, for example certain, likely, or uncertain,
+and never state confidence as a percentage or a number."""
+
+
 def not_configured_event(reason: str) -> dict[str, Any]:
     return {
         "type": "error",
         "code": "agent_not_configured",
         "message": f"Agent not configured: {reason}",
+    }
+
+
+def _unavailable_event() -> dict[str, Any]:
+    """The single product line a failed turn may surface.
+
+    No error detail ever leaves the runner: the caller sees only
+    this line, whatever went wrong underneath.
+    """
+    return {
+        "type": "error",
+        "code": "agent_turn_failed",
+        "message": "Ross isn't available right now, please try again later.",
     }
 
 
@@ -210,13 +243,55 @@ class ClaudeAgentRunner(AgentRunner):
 
 
 class GoogleAdkRunner(AgentRunner):
-    """STUB — the future ADK swap target. Same interface, not built."""
+    """ADK runner on Gemini, behind the same AgentRunner interface.
+
+    Model is env only: ADK_MODEL, default gemini-3.5-flash.
+    gemini-2.5-flash is retired for new users (404 on generateContent);
+    gemini-3.8-flash was over capacity (503) at verification 2026-11-22. The key is read by the google-genai
+    client from GOOGLE_API_KEY in the service env; this code never
+    reads, prints, or stores the key value itself.
+
+    No retrieval is wired in this slice: the only tool is the
+    read-only list_my_matters. The instruction tells the model to say
+    plainly when it does not have a fact, to note it as a gap, and
+    never to invent a source, a citation, or a number. Sessions live
+    in ADK InMemorySessionService, so history lasts for the life of
+    the service process and does not survive a restart.
+    """
 
     name = "google_adk"
 
+    _APP_NAME = "vision-law"
+    _DEFAULT_MODEL = "gemini-3.5-flash"
+
+    def __init__(self, settings: Settings) -> None:
+        super().__init__(settings)
+        self._model = (
+            os.environ.get("ADK_MODEL", self._DEFAULT_MODEL).strip()
+            or self._DEFAULT_MODEL
+        )
+        self._adk_error: str | None = None
+        self._session_service: Any = None
+        try:
+            from google.adk.sessions import InMemorySessionService
+
+            self._session_service = InMemorySessionService()
+        except Exception as exc:  # noqa: BLE001: missing ADK is a state
+            self._adk_error = f"google-adk is not installed ({exc})"
+
     @property
     def configured(self) -> bool:
-        return False
+        return self._adk_error is None and bool(os.environ.get("GOOGLE_API_KEY"))
+
+    @property
+    def unconfigured_reason(self) -> str:
+        if self._adk_error is not None:
+            return self._adk_error
+        return (
+            "no provider key in the agent service env "
+            "(GOOGLE_API_KEY is empty). Add one via secure entry on "
+            "the server and restart visionlaw-agent.service."
+        )
 
     async def run_turn(
         self,
@@ -224,20 +299,283 @@ class GoogleAdkRunner(AgentRunner):
         message: str,
         context: dict[str, Any],
     ) -> AsyncIterator[dict[str, Any]]:
-        yield {
-            "type": "error",
-            "code": "runner_not_implemented",
-            "message": (
-                "Google ADK runner is not implemented yet — it is a "
-                "stub behind the AgentRunner interface. Set "
-                "AGENT_RUNNER=claude to use the Claude Agent SDK."
-            ),
-        }
-        return
-        yield {}  # pragma: no cover — unreachable; keeps this a generator
+        if not self.configured:
+            yield _unavailable_event()
+            return
+
+        settings = self.settings
+        user_id = str(context.get("user_id") or "")
+        adk_user_id = user_id or "anonymous"
+        adk_session_id = session_id or "default"
+
+        def _list_my_matters() -> dict[str, Any]:
+            """List the matters the current user can access (title, number, status). Read-only."""
+            return list_my_matters(
+                laravel_internal_url=settings.laravel_internal_url,
+                internal_token=settings.internal_token,
+                user_id=user_id,
+            )
+
+        full_text = ""
+        runner: Any = None
+        try:
+            # Imports stay lazy so the module loads (and health serves)
+            # even when ADK is absent.
+            from google.adk.agents import LlmAgent
+            from google.adk.agents.run_config import RunConfig, StreamingMode
+            from google.adk.runners import Runner
+            from google.genai import types
+
+            agent = LlmAgent(
+                name="ross",
+                model=self._model,
+                instruction=ADK_INSTRUCTION,
+                tools=[_list_my_matters],
+            )
+            runner = Runner(
+                agent=agent,
+                app_name=self._APP_NAME,
+                session_service=self._session_service,
+            )
+            try:
+                session = await self._session_service.get_session(
+                    app_name=self._APP_NAME,
+                    user_id=adk_user_id,
+                    session_id=adk_session_id,
+                )
+            except Exception:  # noqa: BLE001: no session yet is normal
+                session = None
+            if session is None:
+                await self._session_service.create_session(
+                    app_name=self._APP_NAME,
+                    user_id=adk_user_id,
+                    session_id=adk_session_id,
+                )
+            run_config = RunConfig(streaming_mode=StreamingMode.SSE)
+            new_message = types.Content(
+                role="user", parts=[types.Part(text=message)]
+            )
+            async for event in runner.run_async(
+                user_id=adk_user_id,
+                session_id=adk_session_id,
+                new_message=new_message,
+                run_config=run_config,
+            ):
+                for call in event.get_function_calls():
+                    yield {"type": "tool", "name": str(call.name)}
+                content = event.content
+                if content is None:
+                    continue
+                try:
+                    is_final = bool(event.is_final_response())
+                except Exception:  # noqa: BLE001: older ADK without the method
+                    is_final = False
+                for part in content.parts or []:
+                    text = getattr(part, "text", None)
+                    if isinstance(text, str) and text:
+                        if is_final and full_text:
+                            # The final event repeats the full streamed
+                            # text. Keep only a genuinely new tail.
+                            if text == full_text:
+                                continue
+                            if text.startswith(full_text):
+                                tail = text[len(full_text):]
+                                if tail:
+                                    full_text += tail
+                                    yield {"type": "token", "text": tail}
+                                continue
+                        full_text += text
+                        yield {"type": "token", "text": text}
+        except Exception:  # noqa: BLE001: surface, never crash the stream
+            yield _unavailable_event()
+            return
+        finally:
+            if runner is not None:
+                try:
+                    await runner.close()
+                except Exception:  # noqa: BLE001: close is best effort
+                    pass
+
+        if not full_text.strip():
+            yield _unavailable_event()
+            return
+
+        yield {"type": "done", "text": full_text}
+
+
+class GlmAdkRunner(AgentRunner):
+    """ADK runner on GLM via LiteLLM (Z.ai), behind the same AgentRunner interface.
+
+    Model is env only: GLM_MODEL, default glm-4.7-flash; base URL env
+    GLM_API_BASE, default https://api.z.ai/api/paas/v4; key env
+    ZHIPUAI_API_KEY in the service env. The key is read by LiteLLM from
+    the passed api_key; this code never reads, prints, or stores the
+    key value itself.
+
+    Thinking is disabled (extra_body thinking type disabled): with
+    thinking on, GLM-4.7 Flash streams its internal reasoning as
+    visible text, so Ross would show his thinking to the user.
+    Verified in scratch 2026-11-23: thinking on leaks reasoning into
+    the answer; thinking off gives a clean short answer, and the
+    list_my_matters tool call works through LiteLLM.
+    """
+
+    name = "glm_adk"
+
+    _APP_NAME = "vision-law"
+    _DEFAULT_MODEL = "glm-4.7-flash"
+    _DEFAULT_API_BASE = "https://api.z.ai/api/paas/v4"
+
+    def __init__(self, settings: Settings) -> None:
+        super().__init__(settings)
+        self._model = (
+            os.environ.get("GLM_MODEL", self._DEFAULT_MODEL).strip()
+            or self._DEFAULT_MODEL
+        )
+        self._api_base = (
+            os.environ.get("GLM_API_BASE", self._DEFAULT_API_BASE).strip()
+            or self._DEFAULT_API_BASE
+        )
+        self._api_key = os.environ.get("ZHIPUAI_API_KEY", "").strip()
+        self._adk_error: str | None = None
+        self._session_service: Any = None
+        try:
+            from google.adk.sessions import InMemorySessionService
+
+            self._session_service = InMemorySessionService()
+        except Exception as exc:  # noqa: BLE001: missing ADK is a state
+            self._adk_error = f"google-adk is not installed ({exc})"
+
+    @property
+    def configured(self) -> bool:
+        return self._adk_error is None and bool(self._api_key)
+
+    @property
+    def unconfigured_reason(self) -> str:
+        if self._adk_error is not None:
+            return self._adk_error
+        return (
+            "no provider key in the agent service env "
+            "(ZHIPUAI_API_KEY is empty). Add one via secure entry on "
+            "the server and restart visionlaw-agent.service."
+        )
+
+    async def run_turn(
+        self,
+        session_id: str,
+        message: str,
+        context: dict[str, Any],
+    ) -> AsyncIterator[dict[str, Any]]:
+        if not self.configured:
+            yield _unavailable_event()
+            return
+
+        settings = self.settings
+        user_id = str(context.get("user_id") or "")
+
+        def _list_my_matters() -> dict[str, Any]:
+            """List the matters the current user can access (title, number, status). Read-only."""
+            return list_my_matters(
+                laravel_internal_url=settings.laravel_internal_url,
+                internal_token=settings.internal_token,
+                user_id=user_id,
+            )
+
+        full_text = ""
+        runner: Any = None
+        try:
+            from google.adk.agents import LlmAgent
+            from google.adk.agents.run_config import RunConfig, StreamingMode
+            from google.adk.models.lite_llm import LiteLlm
+            from google.adk.runners import Runner
+            from google.genai import types
+
+            model = LiteLlm(
+                model=f"openai/{self._model}",
+                api_base=self._api_base,
+                api_key=self._api_key,
+                extra_body={"thinking": {"type": "disabled"}},
+            )
+            agent = LlmAgent(
+                name="ross",
+                model=model,
+                instruction=ADK_INSTRUCTION,
+                tools=[_list_my_matters],
+            )
+            runner = Runner(
+                agent=agent,
+                app_name=self._APP_NAME,
+                session_service=self._session_service,
+            )
+            adk_user_id = user_id or "anonymous"
+            adk_session_id = session_id or "default"
+            try:
+                session = await self._session_service.get_session(
+                    app_name=self._APP_NAME,
+                    user_id=adk_user_id,
+                    session_id=adk_session_id,
+                )
+            except Exception:  # noqa: BLE001: no session yet is normal
+                session = None
+            if session is None:
+                await self._session_service.create_session(
+                    app_name=self._APP_NAME,
+                    user_id=adk_user_id,
+                    session_id=adk_session_id,
+                )
+            run_config = RunConfig(streaming_mode=StreamingMode.SSE)
+            new_message = types.Content(
+                role="user", parts=[types.Part(text=message)]
+            )
+            async for event in runner.run_async(
+                user_id=adk_user_id,
+                session_id=adk_session_id,
+                new_message=new_message,
+                run_config=run_config,
+            ):
+                for call in event.get_function_calls():
+                    yield {"type": "tool", "name": str(call.name)}
+                content = event.content
+                if content is None:
+                    continue
+                try:
+                    is_final = bool(event.is_final_response())
+                except Exception:  # noqa: BLE001: older ADK without the method
+                    is_final = False
+                for part in content.parts or []:
+                    text = getattr(part, "text", None)
+                    if isinstance(text, str) and text:
+                        if is_final and full_text:
+                            if text == full_text:
+                                continue
+                            if text.startswith(full_text):
+                                tail = text[len(full_text):]
+                                if tail:
+                                    full_text += tail
+                                    yield {"type": "token", "text": tail}
+                                continue
+                        full_text += text
+                        yield {"type": "token", "text": text}
+        except Exception:  # noqa: BLE001: surface, never crash the stream
+            yield _unavailable_event()
+            return
+        finally:
+            if runner is not None:
+                try:
+                    await runner.close()
+                except Exception:  # noqa: BLE001: close is best effort
+                    pass
+
+        if not full_text.strip():
+            yield _unavailable_event()
+            return
+
+        yield {"type": "done", "text": full_text}
 
 
 def make_runner(settings: Settings) -> AgentRunner:
     if settings.runner in ("google", "google_adk", "adk"):
         return GoogleAdkRunner(settings)
+    if settings.runner in ("glm", "glm_adk", "zai"):
+        return GlmAdkRunner(settings)
     return ClaudeAgentRunner(settings)

@@ -1,4 +1,5 @@
-# The HTTP layer is stdlib-only; the only third-party dependency is the
-# Claude Agent SDK, imported lazily by runners.py. Without it the
-# service still boots and reports agent_not_configured.
+# The HTTP layer is stdlib-only; third-party dependencies are the runner
+# SDKs, imported lazily by runners.py. Without them the service still
+# boots and reports agent_not_configured.
 claude-agent-sdk
+google-adk==2.15.0
