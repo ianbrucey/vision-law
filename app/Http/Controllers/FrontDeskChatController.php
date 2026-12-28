@@ -29,7 +29,7 @@ class FrontDeskChatController extends Controller
      * is internal: it is logged, never rendered (Ian's standing rule,
      * 2026-11-05 — product copy only in the UI).
      */
-    private const UNAVAILABLE_MESSAGE = 'Ross isn’t available right now — please try again later.';
+    private const UNAVAILABLE_MESSAGE = 'Ross isn\'t available right now, please try again later.';
 
     public function __construct(private readonly AgentClient $agent) {}
 

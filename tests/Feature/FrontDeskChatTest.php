@@ -214,7 +214,7 @@ class FrontDeskChatTest extends TestCase
             ->map(fn (string $frame): ?array => json_decode((string) preg_replace('/^data: /', '', trim($frame)), true))
             ->firstWhere('type', 'error');
         $this->assertNotNull($errorEvent, 'expected an error event in the stream');
-        $this->assertSame('Ross isn’t available right now — please try again later.', $errorEvent['message'] ?? null);
+        $this->assertSame('Ross isn\'t available right now, please try again later.', $errorEvent['message'] ?? null);
         $this->assertStringNotContainsString('Agent not configured', $streamed);
         $this->assertStringNotContainsString('provider key', $streamed);
 
@@ -233,7 +233,7 @@ class FrontDeskChatTest extends TestCase
         $this->actingAs($user)->postJson('/front-desk/messages', ['content' => 'hi'])
             ->assertStatus(503)
             ->assertJsonPath('code', 'chat_not_live')
-            ->assertJsonPath('message', 'Ross isn’t available right now — please try again later.');
+            ->assertJsonPath('message', 'Ross isn\'t available right now, please try again later.');
 
         $conversation = ChatConversation::query()->where('user_id', $user->id)->firstOrFail();
         $this->assertSame(1, $conversation->messages()->count());
